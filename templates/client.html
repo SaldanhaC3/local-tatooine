@@ -1,0 +1,975 @@
+{% extends "base.html" %}
+{% block title %}{{ client.client_name }} · Local Tatooine{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="breadcrumb"><a href="{{ url_for('index') }}">Dashboard</a> <span>/</span> {{ client.client_name }}</div>
+    <h1 class="page-title">{{ client.client_name }}</h1>
+    <p class="page-sub">📍 {{ client.city }} · raio {{ client.search_radius_meters }}m
+      · <span class="quota-label">{{ quota_used }}/{{ quota_total }} buscas no mês</span></p>
+  </div>
+  <div class="header-actions">
+    <button id="btn-edit-kw" class="btn btn-ghost" onclick="openEditKeywordsModal()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19H4v-3L16.5 3.5z"/></svg>
+      Editar keywords
+    </button>
+    <button id="btn-run" class="btn btn-primary" onclick="openRunModal()">
+      <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><polygon points="5,3 19,12 5,21"/></svg>
+      Rodar análise
+    </button>
+    <a href="{{ url_for('client_report_html', client_id=client.client_id) }}" target="_blank" class="btn btn-ghost">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      Exportar relatório
+    </a>
+    <form method="POST" action="{{ url_for('client_delete', client_id=client.client_id) }}"
+          onsubmit="return confirm('Remover cliente?')">
+      <button class="btn btn-danger-ghost">Remover</button>
+    </form>
+  </div>
+</div>
+
+<!-- ── Modal de edição de keywords ── -->
+<div id="edit-kw-modal" class="modal-overlay hidden" onclick="if(event.target===this)closeEditKeywordsModal()">
+  <div class="modal">
+    <h3 class="modal-title">Editar keywords</h3>
+    <p class="form-hint">Adicione, remova ou altere as palavras-chave que deseja monitorar. Separe por vírgula ou quebra de linha.</p>
+
+    <div class="form-group">
+      <label class="form-label">Keywords</label>
+      <textarea id="edit-kw-textarea" class="form-input form-textarea" style="min-height:150px" placeholder="clínica estética são paulo&#10;depilação a laser&#10;spa facial"></textarea>
+      <div id="edit-kw-error" class="form-error hidden"></div>
+    </div>
+
+    <div class="form-actions" style="justify-content:flex-end">
+      <button class="btn btn-ghost" onclick="closeEditKeywordsModal()">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveEditedKeywords()">Salvar →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Modal de execução (gate de custo) ── -->
+<div id="run-modal" class="modal-overlay hidden" onclick="if(event.target===this)closeRunModal()">
+  <div class="modal">
+    <h3 class="modal-title">Configurar análise</h3>
+    <p class="form-hint">Cada combinação keyword × localização consome <strong>1 busca</strong> da sua cota SerpApi ({{ quota_used }}/{{ quota_total }} usadas no mês).</p>
+
+    <div class="form-label" style="margin-bottom:8px">Localizações a simular:</div>
+    <div class="loc-checks" id="loc-checks">
+      {% for loc in locations %}
+      <label class="loc-check">
+        <input type="checkbox" value="{{ loc.label }}" {% if loc.label == 'principal' %}checked{% endif %} onchange="updateCost()">
+        <span>{{ loc.label }} <small>({{ "%.4f"|format(loc.latitude) }}, {{ "%.4f"|format(loc.longitude) }})</small></span>
+      </label>
+      {% endfor %}
+    </div>
+
+    <div class="cost-banner" id="cost-banner">Esta análise fará <strong id="cost-n">0</strong> busca(s).</div>
+
+    <div class="form-actions" style="justify-content:flex-end">
+      <button class="btn btn-ghost" onclick="closeRunModal()">Cancelar</button>
+      <button class="btn btn-primary" id="btn-confirm-run" onclick="confirmRun()">Rodar agora →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Posicionamento por keyword ── -->
+<div class="section-title">Posicionamento por keyword <small style="text-transform:none;letter-spacing:0">(localização principal)</small></div>
+<div class="summary-grid">
+  {% for s in summaries %}
+  <div class="summary-card">
+    <div class="summary-kw">{{ s.keyword }}</div>
+    <div class="summary-body">
+      {% if s.position is not none %}
+        <div class="summary-pos {% if s.position|int == 1 %}pos-gold{% elif s.position|int <= 3 %}pos-silver{% endif %}">
+          {% if s.position|int == 1 %}🥇{% elif s.position|int == 2 %}🥈{% elif s.position|int == 3 %}🥉{% else %}#{{ s.position|int }}{% endif %}
+        </div>
+        <div class="summary-right">
+          <div class="score-ring score-ring-sm score-{{ score_color(s.score) }}">{{ s.score|int }}</div>
+          {% if s.score_gap is not none %}
+            <div class="gap-label {% if s.score_gap|float >= 0 %}gap-positive{% else %}gap-negative{% endif %}">
+              {{ "%+d"|format(s.score_gap|int) }} vs #1
+            </div>
+          {% endif %}
+          {% if s.date %}<div class="last-date">{{ s.date }}</div>{% endif %}
+        </div>
+      {% else %}
+        <div class="no-data-block">Sem dados ainda — rode a análise</div>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- ── Terminal SSE ── -->
+<div id="run-section" class="run-section hidden">
+  <div class="section-title">
+    <span>Saída da análise</span>
+    <span id="run-status" class="run-badge running">Rodando…</span>
+  </div>
+  <div class="terminal" id="terminal"></div>
+</div>
+
+<!-- ── Plano de ação (checklist) ── -->
+<div class="section-title" style="margin-top:32px">
+  <span>Plano de ação</span>
+  <span id="checklist-progress" class="run-badge done" style="display:none"></span>
+</div>
+<p class="form-hint" style="margin-bottom:12px">Tarefas priorizadas por impacto × esforço, geradas dos seus dados. Marque conforme executa no perfil do cliente.</p>
+<div class="chart-card" id="checklist-card">
+  <div class="chart-empty">Carregando…</div>
+</div>
+
+<!-- ── Oportunidades & movimentações ── -->
+<div class="section-title" style="margin-top:32px">Oportunidades e movimentações</div>
+<div id="insights-panel" class="insights-panel">
+  <div class="chart-empty">Carregando…</div>
+</div>
+
+<!-- ── Perfil real do cliente ── -->
+<div class="section-title" style="margin-top:32px">Perfil do cliente — completude real</div>
+<p class="form-hint" style="margin-bottom:12px">Lido direto do Google Business Profile na última análise. Estes são os sinais que você controla e que mais pesam em relevância e prominência.</p>
+<div class="chart-card" id="profile-card">
+  <div class="chart-empty">Carregando…</div>
+</div>
+
+<!-- ── Share of voice ── -->
+<div class="section-title" style="margin-top:32px">Comparativo do setor (share of voice)</div>
+<p class="form-hint" style="margin-bottom:12px">Quais negócios dominam as suas keywords — quem aparece em mais buscas e em que posição média. Calculado dos últimos snapshots, sem custo de API.</p>
+<div class="chart-card" id="sov-card">
+  <div class="chart-empty">Carregando…</div>
+</div>
+
+<!-- ── Scan geográfico (geo-grid) ── -->
+<div class="section-title" style="margin-top:32px">
+  <span>Scan geográfico</span>
+  <span id="grid-summary-badge" class="run-badge done" style="display:none"></span>
+</div>
+<p class="form-hint" style="margin-bottom:12px">Roda uma keyword em uma grade de pontos ao redor do negócio e pinta o mapa por posição — <strong style="color:var(--success)">verde</strong> = top 3, <strong style="color:var(--warning)">amarelo</strong> = top 10, <strong style="color:var(--danger)">vermelho</strong> = fora do top 10. Mostra até onde o cliente domina geograficamente.</p>
+<div class="chart-card">
+  <div class="grid-controls">
+    <label class="chart-label">Keyword:</label>
+    <select id="grid-kw-select" class="kw-select">
+      {% for s in summaries %}<option value="{{ s.keyword }}">{{ s.keyword }}</option>{% endfor %}
+    </select>
+    <label class="chart-label">Grade:</label>
+    <select id="grid-size-select" class="kw-select" style="min-width:90px" onchange="updateGridCost()">
+      <option value="3">3×3</option>
+      <option value="5" selected>5×5</option>
+      <option value="7">7×7</option>
+    </select>
+    <label class="chart-label">Alcance:</label>
+    <select id="grid-span-select" class="kw-select" style="min-width:110px">
+      <option value="1500">1,5 km</option>
+      <option value="2500" selected>2,5 km</option>
+      <option value="4000">4 km</option>
+    </select>
+    <span class="grid-cost" id="grid-cost">25 buscas</span>
+    <button class="btn btn-primary btn-sm" id="btn-grid-run" onclick="runGeoGrid()" style="margin-left:auto">Rodar scan</button>
+  </div>
+  <div id="geo-map" style="height:380px;border-radius:var(--radius);margin:14px 0;z-index:1"></div>
+  <div id="grid-stats" class="grid-stats hidden"></div>
+  <div class="terminal hidden" id="grid-terminal" style="max-height:200px;margin-top:12px"></div>
+</div>
+
+<!-- ── Matriz de completude ── -->
+<div class="section-title" style="margin-top:32px">Completude de perfil — top 10</div>
+<div class="chart-card" id="completeness-card">
+  <div class="chart-empty">Carregando…</div>
+</div>
+
+<!-- ── Histórico ── -->
+<div class="section-title" style="margin-top:32px">Histórico de posicionamento</div>
+<div class="chart-card">
+  <div class="chart-controls">
+    <label class="chart-label">Keyword:</label>
+    <select id="kw-select" class="kw-select" onchange="loadChart()">
+      {% for s in summaries %}
+        <option value="{{ s.keyword }}">{{ s.keyword }}</option>
+      {% endfor %}
+    </select>
+    <label class="chart-label">Localização:</label>
+    <select id="loc-select" class="kw-select" style="min-width:140px" onchange="loadChart()">
+      {% for label in location_labels %}
+        <option value="{{ label }}" {% if label == 'principal' %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="chart-wrap">
+    <canvas id="historyChart"></canvas>
+  </div>
+  <div id="chart-empty" class="chart-empty hidden">Sem histórico para essa combinação ainda.</div>
+</div>
+
+<!-- ── Sugestão de keywords ── -->
+<div class="section-title" style="margin-top:32px">Sugestões de keywords</div>
+<p class="form-hint" style="margin-bottom:12px">Keywords que você ainda não monitora, mas que aparecem com frequência nos nomes e categorias dos concorrentes. Clique para adicionar ao monitoramento.</p>
+<div class="chart-card" id="kw-suggestions-card">
+  <div class="chart-empty">Carregando…</div>
+</div>
+
+<!-- ── Análise de reviews ── -->
+<div class="section-title" style="margin-top:32px">Análise de avaliações</div>
+<p class="form-hint" style="margin-bottom:12px">Compare seu volume de avaliações com os concorrentes. Reviews são um dos fatores mais importantes no ranking local.</p>
+<div class="chart-card" id="review-analysis-card">
+  <div class="chart-empty">Carregando…</div>
+</div>
+
+<!-- ── Termos dos concorrentes ── -->
+<div class="section-title" style="margin-top:32px">Termos dos concorrentes</div>
+<p class="form-hint" style="margin-bottom:12px">Palavras e categorias que os concorrentes mais bem posicionados usam — considere incluir no seu título, descrição e categorias do Google Business Profile.</p>
+<div class="chart-card" id="competitor-terms-card">
+  <div class="chart-empty">Carregando…</div>
+</div>
+
+<!-- ── Localizações simuladas ── -->
+<div class="section-title" style="margin-top:32px">Localizações simuladas</div>
+<p class="form-hint" style="margin-bottom:12px">Clique no mapa para adicionar até 3 pontos de simulação. O Google personaliza resultados pela localização de quem busca — veja como seu ranking muda por região.</p>
+<div class="chart-card">
+  <div id="loc-map" style="height:340px;border-radius:var(--radius);margin-bottom:16px;z-index:1"></div>
+
+  <table class="data-table">
+    <thead><tr><th>Nome</th><th>Latitude</th><th>Longitude</th><th></th></tr></thead>
+    <tbody id="loc-table-body">
+      {% for loc in locations %}
+      <tr>
+        <td>{{ loc.label }}{% if loc.label == 'principal' %} <span class="kw-tag">endereço do cliente</span>{% endif %}</td>
+        <td class="mono">{{ loc.latitude }}</td>
+        <td class="mono">{{ loc.longitude }}</td>
+        <td>
+          {% if loc.label != 'principal' %}
+          <form method="POST" action="{{ url_for('client_delete_location', client_id=client.client_id) }}" style="display:inline">
+            <input type="hidden" name="label" value="{{ loc.label }}">
+            <button class="btn btn-danger-ghost btn-sm">remover</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div id="loc-map-form" class="loc-form hidden">
+    <input class="form-input" id="loc-new-label" placeholder="Nome da localização" required>
+    <input class="form-input" id="loc-new-lat" placeholder="Latitude" readonly>
+    <input class="form-input" id="loc-new-lng" placeholder="Longitude" readonly>
+    <button class="btn btn-primary btn-sm" onclick="saveMapLocation()">Salvar</button>
+    <button class="btn btn-ghost btn-sm" onclick="cancelMapLocation()">Cancelar</button>
+  </div>
+  <div id="loc-limit-msg" class="form-hint hidden" style="margin-top:12px;color:var(--warning)">Limite de 3 localizações extras atingido. Remova uma para adicionar outra.</div>
+</div>
+
+<!-- ── Info ── -->
+<div class="info-grid">
+  <div class="info-card"><div class="info-label">Place ID</div><div class="info-val mono">{{ client.place_id }}</div></div>
+  <div class="info-card"><div class="info-label">Coordenadas</div><div class="info-val mono">{{ client.latitude }}, {{ client.longitude }}</div></div>
+  <div class="info-card"><div class="info-label">Criado em</div><div class="info-val">{{ client.created_at or '—' }}</div></div>
+  <div class="info-card"><div class="info-label">Keywords</div><div class="info-val">{{ client.keywords_list | length }}</div></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+const CLIENT_ID = "{{ client.client_id }}";
+const N_KEYWORDS = {{ client.keywords_list | length }};
+let chart = null;
+
+/* ── modal / gate de custo ── */
+function openRunModal() {
+  document.getElementById('run-modal').classList.remove('hidden');
+  updateCost();
+}
+function closeRunModal() {
+  document.getElementById('run-modal').classList.add('hidden');
+}
+function selectedLocations() {
+  return [...document.querySelectorAll('#loc-checks input:checked')].map(c => c.value);
+}
+function updateCost() {
+  const n = selectedLocations().length * N_KEYWORDS;
+  document.getElementById('cost-n').textContent = n;
+  document.getElementById('btn-confirm-run').disabled = n === 0;
+}
+function confirmRun() {
+  const locs = selectedLocations();
+  closeRunModal();
+  startRun(locs);
+}
+
+/* ── execução SSE ── */
+function startRun(locs) {
+  const btn = document.getElementById('btn-run');
+  const section = document.getElementById('run-section');
+  const terminal = document.getElementById('terminal');
+  const status = document.getElementById('run-status');
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Rodando…';
+  section.classList.remove('hidden');
+  terminal.innerHTML = '';
+  status.textContent = 'Rodando…';
+  status.className = 'run-badge running';
+  terminal.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  const qs = locs.length ? `?locations=${encodeURIComponent(locs.join(','))}` : '';
+  const src = new EventSource(`/client/${CLIENT_ID}/run${qs}`);
+
+  src.onmessage = (e) => {
+    const { type, msg } = JSON.parse(e.data);
+    if (type === 'done') {
+      src.close();
+      status.textContent = 'Concluído ✓';
+      status.className = 'run-badge done';
+      setTimeout(() => location.reload(), 1800);
+      return;
+    }
+    const line = document.createElement('div');
+    line.className = `terminal-line log-${type}`;
+    line.textContent = (type === 'keyword' ? '\n' : '') + msg;
+    terminal.appendChild(line);
+    terminal.scrollTop = terminal.scrollHeight;
+  };
+
+  src.onerror = () => {
+    src.close();
+    btn.disabled = false;
+    btn.innerHTML = 'Rodar análise';
+    status.textContent = 'Erro';
+    status.className = 'run-badge error';
+  };
+}
+
+/* ── gráfico de histórico ── */
+async function loadChart() {
+  const kw = document.getElementById('kw-select').value;
+  const loc = document.getElementById('loc-select').value;
+  const res = await fetch(`/client/${CLIENT_ID}/history-data?keyword=${encodeURIComponent(kw)}&location=${encodeURIComponent(loc)}`);
+  const data = await res.json();
+  const empty = document.getElementById('chart-empty');
+  const wrap = document.querySelector('.chart-wrap');
+
+  if (!data.labels.length) {
+    empty.classList.remove('hidden');
+    wrap.style.display = 'none';
+    if (chart) { chart.destroy(); chart = null; }
+    return;
+  }
+  empty.classList.add('hidden');
+  wrap.style.display = '';
+
+  const ctx = document.getElementById('historyChart').getContext('2d');
+  if (chart) chart.destroy();
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.labels,
+      datasets: [
+        { label: 'Posição', data: data.positions, borderColor: '#6366f1', backgroundColor: 'rgba(99,102,241,.1)', yAxisID: 'yPos', tension: .3, pointRadius: 5, pointBackgroundColor: '#6366f1', spanGaps: true },
+        { label: 'Score', data: data.scores, borderColor: '#22c55e', backgroundColor: 'rgba(34,197,94,.08)', yAxisID: 'yScore', tension: .3, pointRadius: 5, pointBackgroundColor: '#22c55e', borderDash: [5,3], spanGaps: true }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { labels: { color: '#94a3b8', font: { family: 'Inter' } } } },
+      scales: {
+        x: { grid: { color: 'rgba(255,255,255,.05)' }, ticks: { color: '#64748b' } },
+        yPos: { type: 'linear', position: 'left', reverse: true, min: 1, title: { display: true, text: 'Posição', color: '#6366f1' }, grid: { color: 'rgba(255,255,255,.05)' }, ticks: { color: '#6366f1', stepSize: 1 } },
+        yScore: { type: 'linear', position: 'right', min: 0, max: 100, title: { display: true, text: 'Score', color: '#22c55e' }, grid: { drawOnChartArea: false }, ticks: { color: '#22c55e' } }
+      }
+    }
+  });
+}
+
+/* ── share of voice ── */
+async function loadShareOfVoice() {
+  const res = await fetch(`/client/${CLIENT_ID}/share-of-voice`);
+  const data = await res.json();
+  const card = document.getElementById('sov-card');
+  const sov = data.share_of_voice || [];
+  if (!sov.length) { card.innerHTML = '<div class="chart-empty">Sem snapshots ainda — rode a análise primeiro.</div>'; return; }
+
+  let html = `<table class="data-table"><thead><tr>
+    <th>#</th><th>Empresa</th><th>Cobertura</th><th>Pos. média</th><th>Melhor pos.</th><th>Score médio</th></tr></thead><tbody>`;
+  sov.forEach((r, i) => {
+    const cov = `${r.keywords_count}/${r.keywords_total} <div class="cov-bar"><div class="cov-fill${r.is_client ? ' cov-client' : ''}" style="width:${r.coverage_pct}%"></div></div>`;
+    html += `<tr class="${r.is_client ? 'row-client' : ''}">
+      <td>${i+1}</td>
+      <td>${r.business_name}${r.is_client ? ' <span class="kw-tag kw-more">você</span>' : ''}</td>
+      <td>${cov}</td>
+      <td>${r.avg_position ?? '—'}</td>
+      <td>${r.best_position ?? '—'}</td>
+      <td>${r.avg_score ?? '—'}</td></tr>`;
+  });
+  card.innerHTML = html + '</tbody></table>';
+}
+
+/* ── oportunidades + movers + completude ── */
+async function loadInsights() {
+  const res = await fetch(`/client/${CLIENT_ID}/insights-data`);
+  const data = await res.json();
+  const panel = document.getElementById('insights-panel');
+  const compCard = document.getElementById('completeness-card');
+
+  let html = '';
+
+  if (data.best_opportunity) {
+    const o = data.best_opportunity;
+    html += `<div class="opp-card">💡 <strong>Melhor oportunidade:</strong> "${o.keyword}" — você está em #${o.position} e a dificuldade é ${o.difficulty_label} (${o.difficulty}/100). Investir aqui tende a dar retorno mais rápido.</div>`;
+  }
+
+  if (data.movers && data.movers.length) {
+    html += '<div class="movers-row">';
+    data.movers.forEach(m => {
+      const up = m.delta > 0;
+      html += `<div class="mover ${up ? 'mover-up' : 'mover-down'}">${up ? '▲' : '▼'} ${m.keyword} <small>(${m.location})</small>: #${m.from} → #${m.to}</div>`;
+    });
+    html += '</div>';
+  }
+
+  if (data.keyword_stats && data.keyword_stats.length) {
+    html += `<table class="data-table"><thead><tr><th>Keyword</th><th>Sua posição</th><th>Dificuldade</th></tr></thead><tbody>`;
+    data.keyword_stats.forEach(k => {
+      const diffClass = k.difficulty === null ? '' : (k.difficulty < 40 ? 'diff-easy' : (k.difficulty < 65 ? 'diff-mid' : 'diff-hard'));
+      html += `<tr><td>${k.keyword}</td><td>${k.position ? '#'+k.position : '—'}</td>
+        <td><span class="diff-pill ${diffClass}">${k.difficulty_label}${k.difficulty !== null ? ' · '+k.difficulty : ''}</span></td></tr>`;
+    });
+    html += '</tbody></table>';
+  }
+
+  panel.innerHTML = html || '<div class="chart-empty">Rode a análise ao menos duas vezes para ver movimentações.</div>';
+
+  if (data.completeness && data.completeness.length) {
+    let ch = `<table class="data-table"><thead><tr><th>#</th><th>Empresa</th><th>Site</th><th>Horário</th><th>Fotos</th><th>Descrição</th></tr></thead><tbody>`;
+    data.completeness.forEach(r => {
+      const tick = v => v ? '<span class="tick-yes">✓</span>' : '<span class="tick-no">✗</span>';
+      ch += `<tr class="${r.is_client ? 'row-client' : ''}">
+        <td>${r.position}</td>
+        <td>${r.business_name}${r.is_client ? ' <span class="kw-tag kw-more">você</span>' : ''}</td>
+        <td>${tick(r.has_website)}</td><td>${tick(r.has_hours)}</td>
+        <td>${tick(r.has_photos)}</td><td>${tick(r.has_description)}</td></tr>`;
+    });
+    compCard.innerHTML = ch + '</tbody></table>';
+  } else {
+    compCard.innerHTML = '<div class="chart-empty">Sem snapshot ainda.</div>';
+  }
+}
+
+/* ── edição de keywords ── */
+function openEditKeywordsModal() {
+  const textarea = document.getElementById('edit-kw-textarea');
+  textarea.value = {{ client.keywords_list | join('\n') | tojson }};
+  document.getElementById('edit-kw-modal').classList.remove('hidden');
+  document.getElementById('edit-kw-error').classList.add('hidden');
+}
+function closeEditKeywordsModal() {
+  document.getElementById('edit-kw-modal').classList.add('hidden');
+}
+async function saveEditedKeywords() {
+  const textarea = document.getElementById('edit-kw-textarea');
+  const errDiv = document.getElementById('edit-kw-error');
+  const btn = event.target;
+
+  errDiv.classList.add('hidden');
+  let keywords = textarea.value.trim().split(/[,\n]/).map(k => k.trim()).filter(Boolean);
+
+  if (!keywords.length) {
+    errDiv.textContent = 'Informe ao menos uma keyword.';
+    errDiv.classList.remove('hidden');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Salvando…';
+
+  try {
+    const res = await fetch(`/client/${CLIENT_ID}/update-keywords`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ keywords: keywords.join('|') })
+    });
+    const data = await res.json();
+
+    if (data.error) {
+      errDiv.textContent = data.error;
+      errDiv.classList.remove('hidden');
+    } else {
+      closeEditKeywordsModal();
+      setTimeout(() => location.reload(), 500);
+    }
+  } catch (e) {
+    errDiv.textContent = 'Erro ao salvar: ' + e.message;
+    errDiv.classList.remove('hidden');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Salvar →';
+  }
+}
+
+/* ── mapa de localizações ── */
+const CLIENT_LAT = {{ client.latitude }};
+const CLIENT_LNG = {{ client.longitude }};
+const MAX_EXTRA_LOCS = 3;
+let pendingMarker = null;
+
+const locMap = L.map('loc-map').setView([CLIENT_LAT, CLIENT_LNG], 13);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; OpenStreetMap &copy; CARTO',
+  maxZoom: 19
+}).addTo(locMap);
+
+const clientIcon = L.divIcon({className:'', html:'<div style="background:#4f8ef7;width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 6px rgba(79,142,247,.6)"></div>', iconSize:[14,14], iconAnchor:[7,7]});
+const locIcon = L.divIcon({className:'', html:'<div style="background:#3fb950;width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 6px rgba(63,185,80,.6)"></div>', iconSize:[12,12], iconAnchor:[6,6]});
+const pendingIcon = L.divIcon({className:'', html:'<div style="background:#d29922;width:14px;height:14px;border-radius:50%;border:2px solid #fff;animation:pulse 1s infinite;box-shadow:0 0 8px rgba(210,153,34,.6)"></div>', iconSize:[14,14], iconAnchor:[7,7]});
+
+L.marker([CLIENT_LAT, CLIENT_LNG], {icon: clientIcon}).addTo(locMap).bindPopup('<b>📍 Principal</b><br>Endereço do cliente');
+
+{% for loc in locations %}
+{% if loc.label != 'principal' %}
+L.marker([{{ loc.latitude }}, {{ loc.longitude }}], {icon: locIcon}).addTo(locMap).bindPopup('<b>{{ loc.label }}</b>');
+{% endif %}
+{% endfor %}
+
+function getExtraLocCount() {
+  return document.querySelectorAll('#loc-table-body tr').length - 1;
+}
+
+locMap.on('click', function(e) {
+  if (getExtraLocCount() >= MAX_EXTRA_LOCS) {
+    document.getElementById('loc-limit-msg').classList.remove('hidden');
+    return;
+  }
+  document.getElementById('loc-limit-msg').classList.add('hidden');
+  if (pendingMarker) locMap.removeLayer(pendingMarker);
+  pendingMarker = L.marker([e.latlng.lat, e.latlng.lng], {icon: pendingIcon}).addTo(locMap);
+  document.getElementById('loc-new-lat').value = e.latlng.lat.toFixed(6);
+  document.getElementById('loc-new-lng').value = e.latlng.lng.toFixed(6);
+  document.getElementById('loc-new-label').value = '';
+  document.getElementById('loc-map-form').classList.remove('hidden');
+  document.getElementById('loc-new-label').focus();
+});
+
+async function saveMapLocation() {
+  const label = document.getElementById('loc-new-label').value.trim();
+  const lat = document.getElementById('loc-new-lat').value;
+  const lng = document.getElementById('loc-new-lng').value;
+  if (!label) { document.getElementById('loc-new-label').focus(); return; }
+
+  const form = new FormData();
+  form.append('label', label);
+  form.append('latitude', lat);
+  form.append('longitude', lng);
+  await fetch(`/client/${CLIENT_ID}/locations`, { method: 'POST', body: form });
+  location.reload();
+}
+
+function cancelMapLocation() {
+  if (pendingMarker) { locMap.removeLayer(pendingMarker); pendingMarker = null; }
+  document.getElementById('loc-map-form').classList.add('hidden');
+}
+
+setTimeout(() => locMap.invalidateSize(), 200);
+
+/* ── termos dos concorrentes ── */
+async function loadCompetitorTerms() {
+  const res = await fetch(`/client/${CLIENT_ID}/competitor-terms`);
+  const data = await res.json();
+  const card = document.getElementById('competitor-terms-card');
+
+  if (!data.terms || !data.terms.length) {
+    card.innerHTML = '<div class="chart-empty">Sem snapshots ainda — rode a análise primeiro.</div>';
+    return;
+  }
+
+  let html = '<div class="competitor-terms-grid">';
+
+  if (data.category_terms && data.category_terms.length) {
+    html += '<div class="terms-section"><div class="terms-section-title">Categorias mais usadas pelo top 5</div><div class="terms-tags">';
+    data.category_terms.forEach(t => {
+      html += `<span class="term-tag ${t.client_has ? 'term-has' : 'term-missing'}" title="${t.count} concorrente(s)">${t.term} <small>×${t.count}</small></span>`;
+    });
+    html += '</div></div>';
+  }
+
+  if (data.description_terms && data.description_terms.length) {
+    html += '<div class="terms-section"><div class="terms-section-title">Termos frequentes nas descrições do top 10</div><div class="terms-tags">';
+    data.description_terms.forEach(t => {
+      html += `<span class="term-tag term-desc">${t.term} <small>×${t.count}</small></span>`;
+    });
+    html += '</div></div>';
+  }
+
+  html += '<div class="terms-section"><div class="terms-section-title">Keywords em que cada concorrente aparece</div>';
+  html += '<table class="data-table"><thead><tr><th>Concorrente</th><th>Keywords onde aparece</th><th>Pos. média</th></tr></thead><tbody>';
+  data.terms.forEach(t => {
+    html += `<tr><td>${t.business_name}</td><td>${t.keywords.map(k => '<span class="kw-tag">'+k+'</span>').join(' ')}</td><td>${t.avg_position}</td></tr>`;
+  });
+  html += '</tbody></table></div></div>';
+
+  card.innerHTML = html;
+}
+
+/* ── sugestão de keywords ── */
+async function loadKeywordSuggestions() {
+  const res = await fetch(`/client/${CLIENT_ID}/keyword-suggestions`);
+  const data = await res.json();
+  const card = document.getElementById('kw-suggestions-card');
+
+  if (!data.suggestions || !data.suggestions.length) {
+    card.innerHTML = '<div class="chart-empty">Sem dados suficientes — rode a análise para gerar sugestões.</div>';
+    return;
+  }
+
+  let html = '<div class="suggestions-list">';
+  data.suggestions.forEach(s => {
+    const srcLabel = s.source === 'category' ? 'categoria' : 'nome';
+    html += `<div class="suggestion-item">
+      <div class="suggestion-main">
+        <span class="suggestion-term">${s.term}</span>
+        <span class="tag-source tag-${s.source}">${srcLabel}</span>
+        <small class="suggestion-count">aparece em ${s.count} concorrente(s)</small>
+      </div>
+      <div class="suggestion-competitors">${s.competitors.slice(0,3).map(c => '<span class="tag-competitor">'+c+'</span>').join('')}</div>
+      <button class="btn btn-sm btn-ghost suggestion-add" onclick="addSuggestedKeyword(this, '${s.term.replace(/'/g, "\\'")}')">+ Adicionar</button>
+    </div>`;
+  });
+  html += '</div>';
+  card.innerHTML = html;
+}
+
+async function addSuggestedKeyword(btn, term) {
+  btn.disabled = true;
+  btn.textContent = 'Adicionando…';
+  try {
+    const textarea = document.getElementById('edit-kw-textarea');
+    const current = {{ client.keywords_list | tojson }};
+    current.push(term);
+    const res = await fetch(`/client/${CLIENT_ID}/update-keywords`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ keywords: current.join('|') })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      btn.textContent = 'Adicionada ✓';
+      btn.classList.add('btn-added');
+      setTimeout(() => location.reload(), 800);
+    } else {
+      btn.textContent = 'Erro';
+      btn.disabled = false;
+    }
+  } catch(e) {
+    btn.textContent = '+ Adicionar';
+    btn.disabled = false;
+  }
+}
+
+/* ── análise de reviews ── */
+async function loadReviewAnalysis() {
+  const res = await fetch(`/client/${CLIENT_ID}/review-analysis`);
+  const data = await res.json();
+  const card = document.getElementById('review-analysis-card');
+
+  if (!data.top_competitors || !data.top_competitors.length) {
+    card.innerHTML = '<div class="chart-empty">Sem dados de concorrentes — rode a análise primeiro.</div>';
+    return;
+  }
+
+  const maxReviews = Math.max(data.client_reviews, data.top_competitors[0]?.review_count || 0, 1);
+
+  let html = '<div class="review-kpis">';
+  html += `<div class="review-kpi"><div class="review-kpi-value">${data.client_reviews}</div><div class="review-kpi-label">Suas avaliações</div></div>`;
+  html += `<div class="review-kpi"><div class="review-kpi-value">${data.avg_top3_reviews}</div><div class="review-kpi-label">Média top 3</div></div>`;
+
+  if (data.gap_to_top3 > 0) {
+    html += `<div class="review-kpi"><div class="review-kpi-value review-gap">-${data.gap_to_top3}</div><div class="review-kpi-label">Gap</div></div>`;
+    html += `<div class="review-kpi"><div class="review-kpi-value review-goal">${data.monthly_goal}/mês</div><div class="review-kpi-label">Meta sugerida</div></div>`;
+  } else {
+    html += `<div class="review-kpi"><div class="review-kpi-value review-ok">Acima</div><div class="review-kpi-label">vs top 3</div></div>`;
+  }
+  html += '</div>';
+
+  if (data.gap_to_top3 > 0) {
+    html += `<div class="review-insight">Com ${data.monthly_goal} avaliações/mês, você alcança a média do top 3 em ~<strong>${data.months_to_parity} meses</strong>.</div>`;
+  }
+
+  html += '<div class="review-bars">';
+  html += `<div class="review-bar-row">
+    <div class="review-bar-name review-bar-you">Você</div>
+    <div class="review-bar-track"><div class="review-bar-fill review-fill-you" style="width:${Math.max(2, data.client_reviews/maxReviews*100)}%"></div></div>
+    <div class="review-bar-num">${data.client_reviews} <small>(${data.client_rating}★)</small></div>
+  </div>`;
+
+  data.top_competitors.slice(0, 8).forEach(c => {
+    html += `<div class="review-bar-row">
+      <div class="review-bar-name">${c.business_name}</div>
+      <div class="review-bar-track"><div class="review-bar-fill" style="width:${Math.max(2, c.review_count/maxReviews*100)}%"></div></div>
+      <div class="review-bar-num">${c.review_count} <small>(${c.rating}★)</small></div>
+    </div>`;
+  });
+  html += '</div>';
+
+  const b = data.review_brackets;
+  html += `<div class="review-brackets">
+    <span class="bracket"><span class="bracket-dot bracket-easy"></span> &lt;50: ${b.under_50}</span>
+    <span class="bracket"><span class="bracket-dot bracket-mid"></span> 50–100: ${b['50_100']}</span>
+    <span class="bracket"><span class="bracket-dot bracket-hard"></span> 100–200: ${b['100_200']}</span>
+    <span class="bracket"><span class="bracket-dot bracket-elite"></span> 200+: ${b.over_200}</span>
+  </div>`;
+
+  card.innerHTML = html;
+}
+
+/* ── heatmap no mapa ── */
+async function loadHeatmap() {
+  const res = await fetch(`/client/${CLIENT_ID}/heatmap-data`);
+  const data = await res.json();
+  if (!data.points || !data.points.length) return;
+
+  const colors = { green: '#22c55e', yellow: '#eab308', red: '#ef4444' };
+  data.points.forEach(p => {
+    const color = colors[p.color] || '#6e7681';
+    const radius = p.color === 'green' ? 600 : (p.color === 'yellow' ? 500 : 400);
+    L.circle([p.latitude, p.longitude], {
+      radius: radius,
+      color: color,
+      fillColor: color,
+      fillOpacity: 0.15,
+      weight: 2,
+      opacity: 0.5,
+    }).addTo(locMap).bindPopup(
+      `<b>${p.label}</b><br>Pos. média: #${p.avg_position}<br>Melhor: #${p.best_position}<br>${p.keywords_tracked} keyword(s)`
+    );
+  });
+}
+
+/* ── plano de ação (checklist) ── */
+const IMPACT_LABEL = {1:'baixo', 2:'médio', 3:'alto'};
+const EFFORT_LABEL = {1:'rápido', 2:'médio', 3:'trabalhoso'};
+const CAT_CLASS = {'Avaliações':'cat-reviews', 'Perfil':'cat-profile', 'Relevância':'cat-rel'};
+
+async function loadChecklist() {
+  const res = await fetch(`/client/${CLIENT_ID}/checklist`);
+  const data = await res.json();
+  const card = document.getElementById('checklist-card');
+  const badge = document.getElementById('checklist-progress');
+
+  if (!data.items || !data.items.length) {
+    card.innerHTML = '<div class="chart-empty">Rode a análise para gerar o plano de ação.</div>';
+    return;
+  }
+
+  badge.style.display = '';
+  badge.textContent = `${data.done}/${data.total} concluídas`;
+
+  let html = `<div class="checklist-progressbar"><div class="checklist-progressfill" style="width:${data.progress_pct}%"></div></div>`;
+  if (!data.has_profile) {
+    html += '<div class="checklist-note">💡 Rode a análise para incluir tarefas baseadas no perfil real (fotos, posts, atributos, categoria).</div>';
+  }
+  html += '<div class="checklist-list">';
+  data.items.forEach(it => {
+    html += `<label class="checklist-item ${it.done ? 'checklist-done' : ''}">
+      <input type="checkbox" ${it.done ? 'checked' : ''} onchange="toggleChecklistItem(this, '${it.key}')">
+      <div class="checklist-body">
+        <div class="checklist-head">
+          <span class="checklist-title">${it.title}</span>
+          <span class="cat-pill ${CAT_CLASS[it.category] || 'cat-default'}">${it.category}</span>
+        </div>
+        <div class="checklist-detail">${it.detail}</div>
+        <div class="checklist-meta">
+          <span class="meta-impact impact-${it.impact}">impacto ${IMPACT_LABEL[it.impact]}</span>
+          <span class="meta-effort">esforço ${EFFORT_LABEL[it.effort]}</span>
+          ${it.done_date ? '<span class="meta-done">✓ '+it.done_date+'</span>' : ''}
+        </div>
+      </div>
+    </label>`;
+  });
+  html += '</div>';
+  card.innerHTML = html;
+}
+
+async function toggleChecklistItem(cb, key) {
+  const done = cb.checked;
+  cb.closest('.checklist-item').classList.toggle('checklist-done', done);
+  await fetch(`/client/${CLIENT_ID}/checklist`, {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ key, done })
+  });
+  loadChecklist();
+}
+
+/* ── perfil real do cliente ── */
+async function loadProfile() {
+  const res = await fetch(`/client/${CLIENT_ID}/profile-data`);
+  const data = await res.json();
+  const card = document.getElementById('profile-card');
+  const p = data.profile;
+
+  if (!p || !p.place_id) {
+    card.innerHTML = '<div class="chart-empty">Perfil ainda não lido — rode a análise (a leitura do perfil acontece junto).</div>';
+    return;
+  }
+
+  const check = (ok, label, extra) => `<div class="profile-signal ${ok ? 'sig-ok' : 'sig-miss'}">
+    <span class="sig-icon">${ok ? '✓' : '✗'}</span><span class="sig-label">${label}</span>${extra ? '<span class="sig-extra">'+extra+'</span>' : ''}</div>`;
+
+  let html = `<div class="profile-cats">
+    <span class="profile-cat-label">Categoria principal:</span>
+    <strong>${p.primary_category || '—'}</strong>
+    ${p.category_count > 1 ? '<span class="sig-extra">+'+(p.category_count-1)+' secundária(s)</span>' : ''}
+  </div>`;
+
+  html += '<div class="profile-grid">';
+  html += check(p.has_description, 'Descrição');
+  html += check(p.has_website, 'Site / link', p.website ? p.website.replace(/^https?:\/\//,'').slice(0,28) : '');
+  html += check(p.has_phone, 'Telefone');
+  html += check(p.has_hours, 'Horário', p.hours_last_updated ? 'atualizado '+p.hours_last_updated : '');
+  html += check(p.has_posts, 'Posts no Google', p.post_count ? p.post_count+' post(s)' : 'nenhum');
+  html += check(p.photo_count >= 10, 'Fotos', '~'+p.photo_count);
+  html += check(p.attribute_count >= 8, 'Atributos', p.attribute_count+' preenchidos');
+  html += '</div>';
+  html += `<div class="profile-foot">Lido em ${p.captured_at || '—'} · ${p.review_count} avaliações · nota ${p.rating || '—'}★</div>`;
+  card.innerHTML = html;
+}
+
+/* ── velocidade de avaliações ── */
+async function loadReviewVelocity() {
+  const res = await fetch(`/client/${CLIENT_ID}/review-velocity`);
+  const v = await res.json();
+  const card = document.getElementById('review-analysis-card');
+  if (!v.available || !card || card.querySelector('.chart-empty')) return;
+
+  let html = `<div class="velocity-block"><div class="velocity-title">Velocidade de avaliações <small>(${v.first_date} → ${v.last_date}, ${v.period_days} dias)</small></div>`;
+  html += '<div class="velocity-rows">';
+  if (v.client) {
+    html += `<div class="velocity-row velocity-you"><span class="vel-name">Você</span><span class="vel-num">+${v.client.gained}</span><span class="vel-rate">${v.client.per_month}/mês</span></div>`;
+  }
+  v.competitors.slice(0,5).forEach(c => {
+    const lead = v.client && c.per_month > v.client.per_month;
+    html += `<div class="velocity-row"><span class="vel-name">${c.business_name}</span><span class="vel-num ${lead ? 'vel-lead' : ''}">+${c.gained}</span><span class="vel-rate">${c.per_month}/mês</span></div>`;
+  });
+  html += '</div></div>';
+  card.insertAdjacentHTML('beforeend', html);
+}
+
+/* ── scan geográfico (geo-grid) ── */
+let geoMap = null;
+let gridLayer = null;
+
+function initGeoMap() {
+  geoMap = L.map('geo-map').setView([CLIENT_LAT, CLIENT_LNG], 13);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OpenStreetMap &copy; CARTO', maxZoom: 19
+  }).addTo(geoMap);
+  L.marker([CLIENT_LAT, CLIENT_LNG], {icon: clientIcon}).addTo(geoMap).bindPopup('<b>📍 Negócio</b>');
+  gridLayer = L.layerGroup().addTo(geoMap);
+  setTimeout(() => geoMap.invalidateSize(), 200);
+}
+
+function gridColor(pos, found) {
+  if (!found || pos === null) return '#ef4444';
+  if (pos <= 3) return '#22c55e';
+  if (pos <= 10) return '#eab308';
+  return '#ef4444';
+}
+
+function drawGridCell(cell) {
+  const color = gridColor(cell.position, cell.found);
+  const label = cell.found ? '#' + cell.position : '✗';
+  const marker = L.circleMarker([cell.latitude, cell.longitude], {
+    radius: cell.is_center ? 16 : 13, color: '#0d1117', weight: 1.5,
+    fillColor: color, fillOpacity: 0.85,
+  }).addTo(gridLayer);
+  marker.bindTooltip(label, { permanent: true, direction: 'center', className: 'grid-cell-label' });
+  marker.bindPopup(`<b>${label === '✗' ? 'Fora do top' : 'Posição '+label}</b><br>${cell.latitude.toFixed(4)}, ${cell.longitude.toFixed(4)}`);
+}
+
+function updateGridCost() {
+  const size = parseInt(document.getElementById('grid-size-select').value);
+  document.getElementById('grid-cost').textContent = (size*size) + ' buscas';
+}
+
+async function loadGridData(keyword) {
+  const kw = keyword !== undefined ? keyword : document.getElementById('grid-kw-select').value;
+  const qs = kw ? `?keyword=${encodeURIComponent(kw)}` : '';
+  const res = await fetch(`/client/${CLIENT_ID}/geo-grid-data${qs}`);
+  const data = await res.json();
+  gridLayer.clearLayers();
+  if (!data.points || !data.points.length) { showGridStats(null); return; }
+  // sincroniza o seletor com a keyword do scan carregado
+  if (data.keyword) {
+    const sel = document.getElementById('grid-kw-select');
+    if ([...sel.options].some(o => o.value === data.keyword)) sel.value = data.keyword;
+  }
+  const lats = [], lngs = [];
+  data.points.forEach(p => { drawGridCell({...p, is_center:false}); lats.push(p.latitude); lngs.push(p.longitude); });
+  geoMap.fitBounds([[Math.min(...lats), Math.min(...lngs)], [Math.max(...lats), Math.max(...lngs)]], {padding:[30,30]});
+  showGridStats(data.summary, data.scan_date);
+}
+
+// no carregamento inicial, mostra o último scan (qualquer keyword)
+function initGridData() { loadGridData(''); }
+
+function showGridStats(s, scanDate) {
+  const el = document.getElementById('grid-stats');
+  const badge = document.getElementById('grid-summary-badge');
+  if (!s || !s.total_cells) { el.classList.add('hidden'); badge.style.display='none'; return; }
+  el.classList.remove('hidden');
+  el.innerHTML = `
+    <div class="grid-stat"><div class="grid-stat-val" style="color:#22c55e">${s.green}</div><div class="grid-stat-lbl">top 3</div></div>
+    <div class="grid-stat"><div class="grid-stat-val" style="color:#eab308">${s.yellow}</div><div class="grid-stat-lbl">top 10</div></div>
+    <div class="grid-stat"><div class="grid-stat-val" style="color:#ef4444">${s.red + s.absent}</div><div class="grid-stat-lbl">fora</div></div>
+    <div class="grid-stat"><div class="grid-stat-val">${s.avg_position ?? '—'}</div><div class="grid-stat-lbl">pos. média</div></div>
+    <div class="grid-stat"><div class="grid-stat-val">${s.coverage_pct}%</div><div class="grid-stat-lbl">cobertura top 10</div></div>`;
+  badge.style.display='';
+  badge.textContent = scanDate ? 'scan '+scanDate : 'concluído';
+}
+
+function runGeoGrid() {
+  const kw = document.getElementById('grid-kw-select').value;
+  const size = document.getElementById('grid-size-select').value;
+  const span = document.getElementById('grid-span-select').value;
+  const n = parseInt(size)*parseInt(size);
+  if (!confirm(`Este scan fará ${n} buscas da sua cota SerpApi. Continuar?`)) return;
+
+  const btn = document.getElementById('btn-grid-run');
+  const term = document.getElementById('grid-terminal');
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Rodando…';
+  term.classList.remove('hidden'); term.innerHTML = '';
+  gridLayer.clearLayers();
+
+  const src = new EventSource(`/client/${CLIENT_ID}/geo-grid?keyword=${encodeURIComponent(kw)}&size=${size}&span=${span}`);
+  src.onmessage = (e) => {
+    const d = JSON.parse(e.data);
+    if (d.type === 'cell') { drawGridCell(d.cell); return; }
+    if (d.type === 'done') {
+      src.close(); btn.disabled = false; btn.textContent = 'Rodar scan';
+      loadGridData();
+      return;
+    }
+    const line = document.createElement('div');
+    line.className = `terminal-line log-${d.type}`;
+    line.textContent = d.msg;
+    term.appendChild(line); term.scrollTop = term.scrollHeight;
+  };
+  src.onerror = () => { src.close(); btn.disabled = false; btn.textContent = 'Rodar scan'; };
+}
+
+initGeoMap();
+document.getElementById('grid-kw-select').addEventListener('change', () => loadGridData());
+
+loadChart();
+loadShareOfVoice();
+loadInsights();
+loadCompetitorTerms();
+loadKeywordSuggestions();
+loadReviewAnalysis().then(loadReviewVelocity);
+loadHeatmap();
+loadChecklist();
+loadProfile();
+initGridData();
+</script>
+{% endblock %}

@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Local Tatooine{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Dashboard</h1>
+    <p class="page-sub">Visão geral dos seus clientes e posicionamentos</p>
+  </div>
+  <a href="{{ url_for('add_client_page') }}" class="btn btn-primary">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    Novo Cliente
+  </a>
+</div>
+
+{% if not clients %}
+<div class="empty-state">
+  <div class="empty-icon">📍</div>
+  <h2>Nenhum cliente cadastrado</h2>
+  <p>Cadastre seu primeiro cliente para começar a monitorar o posicionamento no Google Maps.</p>
+  <a href="{{ url_for('add_client_page') }}" class="btn btn-primary">Cadastrar cliente</a>
+</div>
+
+{% else %}
+<div class="stats-bar">
+  <div class="stat-item">
+    <span class="stat-value">{{ clients|length }}</span>
+    <span class="stat-label">Clientes</span>
+  </div>
+  <div class="stat-item">
+    <span class="stat-value">{{ clients|map(attribute='keywords_list')|map('length')|sum }}</span>
+    <span class="stat-label">Keywords monitoradas</span>
+  </div>
+  <div class="stat-item">
+    <span class="stat-value">{{ clients|selectattr('avg_score')|list|length }}</span>
+    <span class="stat-label">Com dados coletados</span>
+  </div>
+</div>
+
+<div class="clients-grid">
+  {% for client in clients %}
+  <div class="client-card">
+    <div class="card-header">
+      <div class="card-info">
+        <h3 class="card-name">{{ client.client_name }}</h3>
+        <span class="card-city">📍 {{ client.city }}</span>
+      </div>
+      {% if client.avg_score is not none %}
+      <div class="score-ring score-{{ score_color(client.avg_score) }}">
+        <span>{{ client.avg_score }}</span>
+      </div>
+      {% else %}
+      <div class="score-ring score-muted">
+        <span>—</span>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="card-keywords">
+      {% for kw in client.keywords_list[:3] %}
+        <span class="kw-tag">{{ kw }}</span>
+      {% endfor %}
+      {% if client.keywords_list|length > 3 %}
+        <span class="kw-tag kw-more">+{{ client.keywords_list|length - 3 }}</span>
+      {% endif %}
+    </div>
+
+    <div class="card-metrics">
+      {% for s in client.summaries %}
+      <div class="metric-row">
+        <span class="metric-kw" title="{{ s.keyword }}">{{ s.keyword[:30] }}{% if s.keyword|length > 30 %}…{% endif %}</span>
+        <div class="metric-vals">
+          {% if s.position is not none %}
+            <span class="metric-pos">
+              {% if s.position|int == 1 %}🥇{% else %}#{{ s.position|int }}{% endif %}
+            </span>
+            <span class="score-pill score-{{ score_color(s.score) }}">{{ s.score|int }}</span>
+          {% else %}
+            <span class="no-data">sem dados</span>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="card-footer">
+      <a href="{{ url_for('client_detail', client_id=client.client_id) }}" class="btn btn-ghost btn-sm">
+        Ver detalhes
+      </a>
+      <a href="{{ url_for('client_detail', client_id=client.client_id) }}#run" class="btn btn-primary btn-sm">
+        <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14"><polygon points="5,3 19,12 5,21"/></svg>
+        Rodar análise
+      </a>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

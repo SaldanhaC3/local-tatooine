@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Configurar chave da API · Local Tatooine{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="breadcrumb">Configuração</div>
+    <h1 class="page-title">{{ "Trocar chave da SerpApi" if has_key else "Bem-vindo ao Local Tatooine" }}</h1>
+    <p class="page-sub">
+      {% if has_key %}
+        Insira uma nova chave para substituir a atual.
+      {% else %}
+        Para começar, informe sua própria chave da SerpApi. É gratuita e leva menos de um minuto.
+      {% endif %}
+    </p>
+  </div>
+</div>
+
+<div class="form-card" style="max-width: 560px;">
+  <h2 class="form-section-title">🔑 Chave da API</h2>
+  <p class="form-hint">
+    O Local Tatooine usa a <a href="https://serpapi.com/" target="_blank" rel="noopener">SerpApi</a> para
+    consultar posições no Google Maps. Cada pessoa usa a própria chave — ela fica salva
+    somente neste computador (<code>data/settings.json</code>), nunca é enviada para
+    nenhum outro lugar além da própria SerpApi durante as buscas, e nunca vai para o
+    repositório do projeto.
+  </p>
+
+  <ol class="form-hint" style="padding-left: 18px; margin-bottom: 20px;">
+    <li>Crie uma conta gratuita em <a href="https://serpapi.com/users/sign_up" target="_blank" rel="noopener">serpapi.com</a> (o plano free já inclui buscas mensais suficientes para testar).</li>
+    <li>Copie sua chave em <a href="https://serpapi.com/manage-api-key" target="_blank" rel="noopener">serpapi.com/manage-api-key</a>.</li>
+    <li>Cole abaixo e salve.</li>
+  </ol>
+
+  <form method="post">
+    <div class="form-group">
+      <label class="form-label" for="api_key">Chave da SerpApi</label>
+      <input id="api_key" name="api_key" class="form-input" type="password"
+             placeholder="cole sua chave aqui" autocomplete="off" spellcheck="false" required
+             onfocus="this.type='text'" onblur="this.type='password'">
+    </div>
+    <div class="form-actions">
+      {% if has_key %}
+        <a href="{{ url_for('index') }}" class="btn btn-ghost">← Voltar</a>
+      {% endif %}
+      <button type="submit" class="btn btn-primary">Salvar e continuar →</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

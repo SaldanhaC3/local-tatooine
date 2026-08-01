@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Relatório — {{ client.client_name }}</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', system-ui, sans-serif; font-size: 13px; color: #1a1a2e; background: #fff; line-height: 1.6; padding: 40px; max-width: 900px; margin: 0 auto; }
+  @media print { body { padding: 20px; font-size: 11px; } .no-print { display: none !important; } @page { margin: 1.5cm; } }
+
+  .report-header { border-bottom: 3px solid #4f8ef7; padding-bottom: 20px; margin-bottom: 32px; display: flex; justify-content: space-between; align-items: flex-end; }
+  .report-brand { font-size: 11px; color: #6e7681; text-transform: uppercase; letter-spacing: .08em; }
+  .report-title { font-size: 22px; font-weight: 700; margin-top: 6px; }
+  .report-sub { font-size: 12px; color: #6e7681; margin-top: 4px; }
+  .report-date { font-size: 12px; color: #6e7681; text-align: right; }
+
+  .section { margin-bottom: 28px; page-break-inside: avoid; }
+  .section-title { font-size: 13px; font-weight: 700; color: #4f8ef7; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 12px; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { text-align: left; padding: 8px 10px; background: #f8f9fa; color: #6e7681; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 2px solid #e5e7eb; }
+  td { padding: 8px 10px; border-bottom: 1px solid #f0f0f0; }
+  .row-client { background: #eef4ff; }
+  .row-client td:first-child { border-left: 3px solid #4f8ef7; }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+  .kpi { background: #f8f9fa; border: 1px solid #e5e7eb; border-radius: 8px; padding: 14px 16px; text-align: center; }
+  .kpi-value { font-size: 24px; font-weight: 700; }
+  .kpi-label { font-size: 11px; color: #6e7681; margin-top: 2px; }
+  .kpi-green { color: #16a34a; }
+  .kpi-yellow { color: #ca8a04; }
+  .kpi-red { color: #dc2626; }
+  .kpi-blue { color: #4f8ef7; }
+
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 10px; font-weight: 600; }
+  .pill-easy { background: #dcfce7; color: #16a34a; }
+  .pill-mid { background: #fef9c3; color: #ca8a04; }
+  .pill-hard { background: #fee2e2; color: #dc2626; }
+
+  .tag { display: inline-block; font-size: 10px; padding: 2px 8px; border-radius: 12px; background: #f0f0f0; color: #6e7681; margin: 2px; }
+  .tag-you { background: #eef4ff; color: #4f8ef7; font-weight: 600; }
+
+  .tick-yes { color: #16a34a; font-weight: 700; }
+  .tick-no { color: #dc2626; font-weight: 700; }
+
+  .insight-box { background: #eef4ff; border: 1px solid #c7d9f7; border-radius: 8px; padding: 12px 16px; font-size: 13px; margin-bottom: 12px; }
+  .review-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .review-bar-fill { height: 8px; border-radius: 4px; background: #4f8ef7; }
+  .review-bar-track { flex: 1; height: 8px; border-radius: 4px; background: #e5e7eb; overflow: hidden; }
+  .review-name { font-size: 11px; color: #6e7681; min-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .review-count { font-size: 11px; font-weight: 600; min-width: 40px; text-align: right; }
+
+  .btn-print { position: fixed; bottom: 24px; right: 24px; background: #4f8ef7; color: #fff; border: none; padding: 12px 24px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: 0 4px 12px rgba(79,142,247,.3); font-family: inherit; }
+  .btn-print:hover { background: #3b7de8; }
+
+  .footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid #e5e7eb; font-size: 11px; color: #9ca3af; text-align: center; }
+</style>
+</head>
+<body>
+
+<button class="btn-print no-print" onclick="window.print()">Imprimir / Salvar PDF</button>
+
+<div class="report-header">
+  <div>
+    <div class="report-brand">Local Tatooine — Relatório de Posicionamento</div>
+    <div class="report-title">{{ client.client_name }}</div>
+    <div class="report-sub">{{ client.city }} · raio {{ client.search_radius_meters }}m · {{ client.keywords_list | length }} keywords monitoradas</div>
+  </div>
+  <div class="report-date">Gerado em {{ report_date }}</div>
+</div>
+
+<!-- KPIs -->
+<div class="kpi-grid">
+  {% set positions = [] %}
+  {% set scores = [] %}
+  {% for s in summaries %}
+    {% if s.position is not none %}{% if positions.append(s.position|int) %}{% endif %}{% endif %}
+    {% if s.score is not none %}{% if scores.append(s.score|float) %}{% endif %}{% endif %}
+  {% endfor %}
+  <div class="kpi">
+    <div class="kpi-value kpi-blue">{{ positions | length }}/{{ summaries | length }}</div>
+    <div class="kpi-label">Keywords ranqueadas</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-value {% if positions and positions|min <= 3 %}kpi-green{% elif positions and positions|min <= 10 %}kpi-yellow{% else %}kpi-red{% endif %}">
+      {% if positions %}#{{ positions|min }}{% else %}—{% endif %}
+    </div>
+    <div class="kpi-label">Melhor posição</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-value kpi-blue">{% if scores %}{{ (scores|sum / scores|length)|round|int }}{% else %}—{% endif %}</div>
+    <div class="kpi-label">Score médio</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-value">{{ review_data.client_reviews }}</div>
+    <div class="kpi-label">Avaliações</div>
+  </div>
+</div>
+
+<!-- Posicionamento -->
+<div class="section">
+  <div class="section-title">Posicionamento por keyword</div>
+  <table>
+    <thead><tr><th>Keyword</th><th>Posição</th><th>Score</th><th>Gap vs #1</th><th>Dificuldade</th></tr></thead>
+    <tbody>
+    {% for s in summaries %}
+      {% set d = kw_diff.get(s.keyword, {}) %}
+      <tr>
+        <td>{{ s.keyword }}</td>
+        <td><strong>{% if s.position is not none %}#{{ s.position|int }}{% else %}—{% endif %}</strong></td>
+        <td>{% if s.score is not none %}{{ s.score|int }}/100{% else %}—{% endif %}</td>
+        <td>{% if s.score_gap is not none %}{{ "%+d"|format(s.score_gap|int) }}{% else %}—{% endif %}</td>
+        <td>
+          {% if d.get('difficulty') is not none %}
+            <span class="pill {% if d.difficulty < 40 %}pill-easy{% elif d.difficulty < 65 %}pill-mid{% else %}pill-hard{% endif %}">
+              {{ d.label }} · {{ d.difficulty }}
+            </span>
+          {% else %}—{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if opportunity %}
+<div class="insight-box">
+  <strong>Melhor oportunidade:</strong> "{{ opportunity.keyword }}" — posição #{{ opportunity.position }}, dificuldade {{ opportunity.difficulty_label }} ({{ opportunity.difficulty }}/100). Investir aqui tende a dar retorno mais rápido.
+</div>
+{% endif %}
+
+<!-- Perfil do cliente -->
+{% if profile and profile.place_id %}
+<div class="section">
+  <div class="section-title">Perfil do cliente — completude real</div>
+  <p style="font-size:12px;color:#6e7681;margin-bottom:10px">Categoria principal: <strong>{{ profile.primary_category or '—' }}</strong>{% if profile.category_count > 1 %} (+{{ profile.category_count - 1 }} secundárias){% endif %} · lido em {{ profile.captured_at or '—' }}</p>
+  <table>
+    <thead><tr><th>Sinal</th><th>Status</th><th>Detalhe</th></tr></thead>
+    <tbody>
+      {% set signals = [
+        ('Descrição', profile.has_description, ''),
+        ('Site / link', profile.has_website, profile.website or ''),
+        ('Telefone', profile.has_phone, ''),
+        ('Horário', profile.has_hours, profile.hours_last_updated or ''),
+        ('Posts no Google', profile.has_posts, (profile.post_count|string) + ' post(s)'),
+        ('Fotos', profile.photo_count >= 10, '~' + (profile.photo_count|string)),
+        ('Atributos preenchidos', profile.attribute_count >= 8, (profile.attribute_count|string)),
+      ] %}
+      {% for label, ok, detail in signals %}
+      <tr>
+        <td>{{ label }}</td>
+        <td>{% if ok %}<span class="tick-yes">✓ ok</span>{% else %}<span class="tick-no">✗ revisar</span>{% endif %}</td>
+        <td style="font-size:11px;color:#6e7681">{{ detail }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<!-- Plano de ação -->
+{% if checklist and checklist['items'] %}
+<div class="section">
+  <div class="section-title">Plano de ação — {{ checklist.done }}/{{ checklist.total }} concluídas</div>
+  <table>
+    <thead><tr><th>✓</th><th>Tarefa</th><th>Categoria</th><th>Impacto</th></tr></thead>
+    <tbody>
+      {% for it in checklist['items'] %}
+      <tr>
+        <td>{% if it.done %}<span class="tick-yes">✓</span>{% else %}☐{% endif %}</td>
+        <td>
+          <strong>{{ it.title }}</strong>
+          <div style="font-size:11px;color:#6e7681;margin-top:2px">{{ it.detail }}</div>
+        </td>
+        <td><span class="tag">{{ it.category }}</span></td>
+        <td><span class="pill {% if it.impact == 3 %}pill-hard{% elif it.impact == 2 %}pill-mid{% else %}pill-easy{% endif %}">{{ ['','baixo','médio','alto'][it.impact] }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<!-- Share of Voice -->
+{% if sov %}
+<div class="section">
+  <div class="section-title">Share of Voice — Top 10</div>
+  <table>
+    <thead><tr><th>#</th><th>Empresa</th><th>Cobertura</th><th>Pos. média</th><th>Score médio</th></tr></thead>
+    <tbody>
+    {% for r in sov %}
+      <tr class="{% if r.is_client %}row-client{% endif %}">
+        <td>{{ loop.index }}</td>
+        <td>{{ r.business_name }}{% if r.is_client %} <span class="tag tag-you">você</span>{% endif %}</td>
+        <td>{{ r.keywords_count }}/{{ r.keywords_total }} ({{ r.coverage_pct }}%)</td>
+        <td>{{ r.avg_position or '—' }}</td>
+        <td>{{ r.avg_score or '—' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<!-- Análise de Reviews -->
+<div class="section">
+  <div class="section-title">Análise de avaliações</div>
+  <div class="kpi-grid" style="grid-template-columns: repeat(3, 1fr); margin-bottom: 16px;">
+    <div class="kpi">
+      <div class="kpi-value">{{ review_data.client_reviews }}</div>
+      <div class="kpi-label">Suas avaliações</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-value">{{ review_data.avg_top3_reviews }}</div>
+      <div class="kpi-label">Média do top 3</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-value {% if review_data.gap_to_top3 > 0 %}kpi-red{% else %}kpi-green{% endif %}">
+        {% if review_data.gap_to_top3 > 0 %}-{{ review_data.gap_to_top3 }}{% else %}OK{% endif %}
+      </div>
+      <div class="kpi-label">Gap para o top 3</div>
+    </div>
+  </div>
+
+  {% if review_data.gap_to_top3 > 0 %}
+  <div class="insight-box">
+    <strong>Meta sugerida:</strong> {{ review_data.monthly_goal }} avaliações/mês para alcançar a média do top 3 em ~{{ review_data.months_to_parity }} meses.
+  </div>
+  {% endif %}
+
+  {% if review_data.top_competitors %}
+  <div style="margin-top: 12px;">
+    {% set max_reviews = review_data.top_competitors[0].review_count if review_data.top_competitors else 1 %}
+    {% for c in review_data.top_competitors[:8] %}
+    <div class="review-bar">
+      <div class="review-name">{{ c.business_name }}</div>
+      <div class="review-bar-track"><div class="review-bar-fill" style="width:{{ (c.review_count / max_reviews * 100)|round }}%"></div></div>
+      <div class="review-count">{{ c.review_count }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+<!-- Completude -->
+{% if completeness %}
+<div class="section">
+  <div class="section-title">Completude de perfil — Top 10</div>
+  <table>
+    <thead><tr><th>#</th><th>Empresa</th><th>Site</th><th>Horário</th><th>Fotos</th><th>Descrição</th></tr></thead>
+    <tbody>
+    {% for r in completeness %}
+      <tr class="{% if r.is_client %}row-client{% endif %}">
+        <td>{{ r.position }}</td>
+        <td>{{ r.business_name }}{% if r.is_client %} <span class="tag tag-you">você</span>{% endif %}</td>
+        <td>{% if r.has_website %}<span class="tick-yes">✓</span>{% else %}<span class="tick-no">✗</span>{% endif %}</td>
+        <td>{% if r.has_hours %}<span class="tick-yes">✓</span>{% else %}<span class="tick-no">✗</span>{% endif %}</td>
+        <td>{% if r.has_photos %}<span class="tick-yes">✓</span>{% else %}<span class="tick-no">✗</span>{% endif %}</td>
+        <td>{% if r.has_description %}<span class="tick-yes">✓</span>{% else %}<span class="tick-no">✗</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="footer">
+  Relatório gerado automaticamente por Local Tatooine · {{ report_date }}
+</div>
+
+</body>
+</html>

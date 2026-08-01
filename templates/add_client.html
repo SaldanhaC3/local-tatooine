@@ -1,0 +1,334 @@
+{% extends "base.html" %}
+{% block title %}Novo Cliente · Local Tatooine{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="breadcrumb"><a href="{{ url_for('index') }}">Dashboard</a> <span>/</span> Novo Cliente</div>
+    <h1 class="page-title">Cadastrar Cliente</h1>
+    <p class="page-sub">Localize o negócio no Google Maps e configure o monitoramento</p>
+  </div>
+</div>
+
+<!-- Step indicator -->
+<div class="steps">
+  <div class="step active" id="step-ind-1">
+    <div class="step-num">1</div>
+    <div class="step-label">Buscar negócio</div>
+  </div>
+  <div class="step-line"></div>
+  <div class="step" id="step-ind-2">
+    <div class="step-num">2</div>
+    <div class="step-label">Confirmar local</div>
+  </div>
+  <div class="step-line"></div>
+  <div class="step" id="step-ind-3">
+    <div class="step-num">3</div>
+    <div class="step-label">Configurar keywords</div>
+  </div>
+</div>
+
+<div class="form-card">
+
+  <!-- STEP 1 -->
+  <div id="step-1">
+    <h2 class="form-section-title">Qual é o negócio?</h2>
+
+    <div class="mode-toggle">
+      <button id="mode-name" class="mode-btn active" onclick="setMode('name')">🔎 Buscar por nome</button>
+      <button id="mode-url" class="mode-btn" onclick="setMode('url')">🔗 Colar URL do Google Maps</button>
+    </div>
+
+    <!-- modo nome -->
+    <div id="mode-name-panel">
+      <p class="form-hint">Informe o nome exato como aparece no Google Maps e a cidade.</p>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Nome do negócio</label>
+          <input id="f-name" class="form-input" type="text" placeholder="ex: Clínica Silva Estética">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Cidade</label>
+          <input id="f-city" class="form-input" type="text" placeholder="ex: São Paulo">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-primary" onclick="searchBusiness()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="16" height="16"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          Buscar no Google Maps
+        </button>
+      </div>
+    </div>
+
+    <!-- modo URL -->
+    <div id="mode-url-panel" class="hidden">
+      <p class="form-hint">
+        Abra o perfil do negócio no Google Maps, copie o link da barra de endereço
+        (ou use o botão "Compartilhar") e cole abaixo. Funciona com links longos e curtos
+        (<code>maps.app.goo.gl</code>).
+      </p>
+      <div class="form-group">
+        <label class="form-label">URL do Google Maps</label>
+        <input id="f-url" class="form-input" type="text"
+          placeholder="https://www.google.com/maps/place/... ou https://maps.app.goo.gl/...">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Cidade <span class="form-hint-inline">para contexto nos relatórios</span></label>
+        <input id="f-city-url" class="form-input" type="text" placeholder="ex: São Paulo">
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-primary" onclick="resolveUrl()">
+          🔗 Identificar negócio pela URL
+        </button>
+      </div>
+    </div>
+
+    <div id="search-error" class="form-error hidden"></div>
+    <div id="search-loading" class="form-loading hidden">Buscando…</div>
+  </div>
+
+  <!-- STEP 2 -->
+  <div id="step-2" class="hidden">
+    <h2 class="form-section-title">Selecione o negócio correto</h2>
+    <p class="form-hint">Estes são os resultados encontrados. Clique no negócio do seu cliente.</p>
+    <div id="results-list" class="results-list"></div>
+    <div class="form-actions">
+      <button class="btn btn-ghost" onclick="goStep(1)">← Voltar</button>
+    </div>
+  </div>
+
+  <!-- STEP 3 -->
+  <div id="step-3" class="hidden">
+    <h2 class="form-section-title">Configurar monitoramento</h2>
+
+    <div class="selected-place" id="selected-preview"></div>
+
+    <div class="form-group">
+      <label class="form-label">Keywords para monitorar
+        <span class="form-hint-inline">Separe por vírgula</span>
+      </label>
+      <textarea id="f-keywords" class="form-input form-textarea"
+        placeholder="clínica estética são paulo, depilação a laser, spa facial"></textarea>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Latitude
+          <span class="form-hint-inline">Centro da região de busca</span>
+        </label>
+        <input id="f-lat" class="form-input" type="text" placeholder="-23.550">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Longitude</label>
+        <input id="f-lng" class="form-input" type="text" placeholder="-46.633">
+      </div>
+    </div>
+
+    <div class="coords-tip">
+      💡 Para obter as coordenadas: abra o <strong>Google Maps</strong>, clique com o botão direito no local → as coordenadas aparecem no topo do menu contextual.
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Raio de busca (metros)</label>
+        <input id="f-radius" class="form-input" type="number" value="1500" min="500" max="10000" step="500">
+      </div>
+      <div class="form-group">
+        <label class="form-label">ID do cliente (slug único)</label>
+        <input id="f-slug" class="form-input" type="text" placeholder="clinica_silva">
+      </div>
+    </div>
+
+    <div id="save-error" class="form-error hidden"></div>
+
+    <div class="form-actions">
+      <button class="btn btn-ghost" onclick="goStep(2)">← Voltar</button>
+      <button class="btn btn-primary" onclick="saveClient()">
+        Salvar cliente →
+      </button>
+    </div>
+  </div>
+
+  <!-- STEP 4: success -->
+  <div id="step-4" class="hidden text-center">
+    <div class="success-icon">✅</div>
+    <h2 class="form-section-title">Cliente cadastrado!</h2>
+    <p class="form-hint">Redirecionando para a página do cliente…</p>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let selectedPlace = null;
+
+function setMode(mode) {
+  document.getElementById('mode-name').classList.toggle('active', mode === 'name');
+  document.getElementById('mode-url').classList.toggle('active', mode === 'url');
+  document.getElementById('mode-name-panel').classList.toggle('hidden', mode !== 'name');
+  document.getElementById('mode-url-panel').classList.toggle('hidden', mode !== 'url');
+  document.getElementById('search-error').classList.add('hidden');
+}
+
+async function resolveUrl() {
+  const url = document.getElementById('f-url').value.trim();
+  const city = document.getElementById('f-city-url').value.trim();
+  const err = document.getElementById('search-error');
+  const loading = document.getElementById('search-loading');
+
+  err.classList.add('hidden');
+  if (!url) { err.textContent = 'Cole a URL do negócio.'; err.classList.remove('hidden'); return; }
+  if (city) document.getElementById('f-city').value = city;
+
+  loading.textContent = 'Resolvendo URL…';
+  loading.classList.remove('hidden');
+  let data;
+  try {
+    const res = await fetch('/api/resolve-url', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ url })
+    });
+    data = await res.json();
+  } catch (e) {
+    loading.classList.add('hidden');
+    err.textContent = 'Erro de rede ao resolver a URL.'; err.classList.remove('hidden'); return;
+  }
+  loading.classList.add('hidden');
+
+  if (data.error) { err.textContent = data.error; err.classList.remove('hidden'); return; }
+
+  const c = data.candidate;
+  const name = c.displayName?.text || '?';
+  const addr = c.formattedAddress || '';
+  const lat = c.gps_coordinates?.latitude ?? '';
+  const lng = c.gps_coordinates?.longitude ?? '';
+
+  if (data.fallback) {
+    err.textContent = '⚠ Negócio identificado apenas pelos dados da URL — confira o nome e as coordenadas no próximo passo.';
+    err.classList.remove('hidden');
+  }
+
+  // pula direto ao passo 3 com o candidato selecionado
+  selectPlace(c.id, name, addr, String(lat), String(lng));
+}
+
+function goStep(n) {
+  [1,2,3,4].forEach(i => {
+    document.getElementById(`step-${i}`).classList.add('hidden');
+    const ind = document.getElementById(`step-ind-${i}`);
+    if (ind) ind.classList.remove('active', 'done');
+  });
+  document.getElementById(`step-${n}`).classList.remove('hidden');
+  for (let i = 1; i < n; i++) {
+    const ind = document.getElementById(`step-ind-${i}`);
+    if (ind) ind.classList.add('done');
+  }
+  const cur = document.getElementById(`step-ind-${n}`);
+  if (cur) cur.classList.add('active');
+}
+
+async function searchBusiness() {
+  const name = document.getElementById('f-name').value.trim();
+  const city = document.getElementById('f-city').value.trim();
+  const err = document.getElementById('search-error');
+  const loading = document.getElementById('search-loading');
+
+  err.classList.add('hidden');
+  if (!name || !city) { err.textContent = 'Preencha o nome e a cidade.'; err.classList.remove('hidden'); return; }
+
+  loading.classList.remove('hidden');
+  const res = await fetch('/api/find-place', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ business_name: name, city })
+  });
+  loading.classList.add('hidden');
+
+  const data = await res.json();
+  if (data.error) { err.textContent = data.error; err.classList.remove('hidden'); return; }
+  if (!data.results.length) { err.textContent = 'Nenhum resultado encontrado. Tente um nome diferente.'; err.classList.remove('hidden'); return; }
+
+  const list = document.getElementById('results-list');
+  list.innerHTML = '';
+  data.results.forEach((r, i) => {
+    const name = r.displayName?.text || '?';
+    const addr = r.formattedAddress || '';
+    const pid  = r.id || '';
+    const lat  = r.gps_coordinates?.latitude || '';
+    const lng  = r.gps_coordinates?.longitude || '';
+    const div = document.createElement('div');
+    div.className = 'result-item';
+    div.innerHTML = `
+      <div class="result-icon">📍</div>
+      <div class="result-info">
+        <div class="result-name">${name}</div>
+        <div class="result-addr">${addr}</div>
+        <div class="result-pid">${pid}</div>
+      </div>
+      <button class="btn btn-primary btn-sm" onclick="selectPlace('${pid}','${name.replace(/'/g,"\\'")}','${addr.replace(/'/g,"\\'")}','${lat}','${lng}')">
+        Selecionar →
+      </button>`;
+    list.appendChild(div);
+  });
+  goStep(2);
+}
+
+function selectPlace(id, name, addr, lat, lng) {
+  selectedPlace = { id, name, addr, lat, lng };
+
+  document.getElementById('selected-preview').innerHTML = `
+    <div class="selected-name">${name}</div>
+    <div class="selected-addr">${addr}</div>
+    <div class="selected-pid">${id}</div>`;
+
+  if (lat) document.getElementById('f-lat').value = lat;
+  if (lng) document.getElementById('f-lng').value = lng;
+
+  // auto-generate slug from name
+  const slug = name.toLowerCase()
+    .normalize('NFD').replace(/[̀-ͯ]/g,'')
+    .replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');
+  document.getElementById('f-slug').value = slug;
+  goStep(3);
+}
+
+async function saveClient() {
+  const err = document.getElementById('save-error');
+  err.classList.add('hidden');
+
+  const kws = document.getElementById('f-keywords').value.trim();
+  const lat  = document.getElementById('f-lat').value.trim();
+  const lng  = document.getElementById('f-lng').value.trim();
+  const radius = document.getElementById('f-radius').value;
+  const slug = document.getElementById('f-slug').value.trim();
+  const city = document.getElementById('f-city').value.trim();
+
+  if (!kws) { err.textContent = 'Informe ao menos uma keyword.'; err.classList.remove('hidden'); return; }
+  if (!lat || !lng) { err.textContent = 'Informe as coordenadas.'; err.classList.remove('hidden'); return; }
+  if (!slug) { err.textContent = 'Informe o ID do cliente.'; err.classList.remove('hidden'); return; }
+
+  const keywords = kws.split(',').map(k=>k.trim()).filter(Boolean).join('|');
+
+  const body = {
+    client_id: slug,
+    client_name: selectedPlace.name,
+    place_id: selectedPlace.id,
+    latitude: lat,
+    longitude: lng,
+    search_radius_meters: radius,
+    keywords,
+    city,
+  };
+
+  const res = await fetch('/api/save-client', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(body)
+  });
+  const data = await res.json();
+  if (data.error) { err.textContent = data.error; err.classList.remove('hidden'); return; }
+
+  goStep(4);
+  setTimeout(() => { window.location = `/client/${data.client_id}`; }, 1500);
+}
+</script>
+{% endblock %}
