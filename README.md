@@ -52,6 +52,32 @@ cd local-tatooine
 pip install -r requirements.txt
 ```
 
+### 🤖 Peça para a sua IA instalar isso
+
+Se você usa um assistente de IA com acesso ao terminal (Claude Code, Cursor, Copilot Workspace, etc.), cole o prompt abaixo — ele clona, instala e sobe a aplicação sozinho.
+
+```
+Instale a aplicação "Local Tatooine" a partir de
+https://github.com/SaldanhaC3/local-tatooine
+
+Siga estes passos:
+1. Clone o repositório para uma pasta apropriada (pergunte onde, se não for óbvio).
+2. Rode `pip install -r requirements.txt` dentro da pasta clonada.
+3. Inicie a aplicação com `python app.py` (ou, no Windows, `iniciar.bat`) e
+   confirme que ela sobe em http://localhost:8000.
+4. A aplicação precisa de uma chave própria da SerpApi para funcionar — na
+   primeira execução, ela mesma vai me pedir para colar a chave numa tela de
+   configuração dentro do navegador. NÃO tente obter, gerar ou adivinhar uma
+   chave por conta própria: apenas me diga que preciso criar uma gratuita em
+   https://serpapi.com/users/sign_up e copiá-la de
+   https://serpapi.com/manage-api-key, e espere eu colar na tela do app.
+5. Depois de eu configurar a chave, confirme que o dashboard carrega.
+
+Não crie nem edite o arquivo .env manualmente — a interface já resolve isso
+sozinha e salva a chave localmente em data/settings.json, fora do controle
+de versão.
+```
+
 ## 🔑 Primeiro uso — configurando sua chave de API
 
 O Local Tatooine consulta o Google Maps através da **[SerpApi](https://serpapi.com/)** (não usa a Google Places API diretamente, para evitar a complexidade de faturamento do Google Cloud). Cada pessoa usa a própria chave, gratuita:
