@@ -1,15 +1,25 @@
+import re
 import time
 import requests
 from config import ERROR_LOG
 
 SERPAPI_BASE = "https://serpapi.com/search.json"
 
+# A SerpApi recebe a chave como parâmetro de URL, e exceções da requests
+# costumam trazer a URL inteira na mensagem. Sem isso, um erro de rede
+# gravaria a chave em texto puro no log.
+_KEY_IN_TEXT = re.compile(r"(api_key=)[^&\s'\"]+", re.IGNORECASE)
+
+
+def _redact(msg: str) -> str:
+    return _KEY_IN_TEXT.sub(r"\1***", str(msg))
+
 
 def _log_error(msg: str):
     import datetime
     ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     with open(ERROR_LOG, "a", encoding="utf-8") as f:
-        f.write(f"[{ts}] {msg}\n")
+        f.write(f"[{ts}] {_redact(msg)}\n")
 
 
 def _extract_results(data: dict) -> list[dict]:
@@ -87,7 +97,7 @@ def search_places(query: str, latitude: float, longitude: float, radius: int, ap
                 time.sleep(2)
             else:
                 msg = f"search_places falhou para '{query}': {e}"
-                print(f"  [AVISO] {msg}")
+                print(f"  [AVISO] {_redact(msg)}")
                 _log_error(msg)
                 return []
 
@@ -114,7 +124,7 @@ def get_place_details(place_id: str, api_key: str) -> dict:
                 time.sleep(2)
             else:
                 msg = f"get_place_details falhou para '{place_id}': {e}"
-                print(f"  [AVISO] {msg}")
+                print(f"  [AVISO] {_redact(msg)}")
                 _log_error(msg)
                 return {}
 
@@ -146,7 +156,7 @@ def get_place_profile(place_id: str, api_key: str) -> dict:
                 time.sleep(2)
             else:
                 msg = f"get_place_profile falhou para '{place_id}': {e}"
-                print(f"  [AVISO] {msg}")
+                print(f"  [AVISO] {_redact(msg)}")
                 _log_error(msg)
                 return {}
 
@@ -232,5 +242,5 @@ def find_place_id(business_name: str, city: str, api_key: str) -> list[dict]:
             for r in raw
         ]
     except Exception as e:
-        print(f"  [ERRO] Busca de Place ID falhou: {e}")
+        print(f"  [ERRO] Busca de Place ID falhou: {_redact(e)}")
         return []
