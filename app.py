@@ -836,4 +836,11 @@ def client_delete(client_id):
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
-    app.run(host="0.0.0.0", port=port, debug=True)
+    # Escuta apenas em localhost: a aplicação guarda a chave de API e dados de
+    # clientes, e não deve ficar acessível a outras máquinas da rede (Wi-Fi de
+    # coworking, por exemplo). O debugger do Werkzeug fica desligado porque
+    # permite execução de código remoto; ative apenas conscientemente em
+    # desenvolvimento com TATOOINE_DEBUG=1.
+    debug = os.environ.get("TATOOINE_DEBUG") == "1"
+    host = os.environ.get("HOST", "127.0.0.1")
+    app.run(host=host, port=port, debug=debug)

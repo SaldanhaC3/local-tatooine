@@ -199,6 +199,14 @@ local-tatooine/
 └── static/               # CSS e JS da interface web
 ```
 
+## Segurança e privacidade
+
+- **A aplicação escuta apenas em `localhost`** (`127.0.0.1`). Ela guarda sua chave de API e os dados dos seus clientes, então não fica acessível a outras máquinas da rede — importante em Wi-Fi compartilhado (coworking, cafeteria). Para expor deliberadamente, defina `HOST=0.0.0.0`, sabendo do risco.
+- **O debugger do Werkzeug fica desligado** por padrão, pois permite execução de código na máquina. Em desenvolvimento, ative conscientemente com `TATOOINE_DEBUG=1`.
+- **Sua chave de API nunca sai do seu computador**, exceto nas chamadas à própria SerpApi. Fica em `data/settings.json`, que está no `.gitignore`.
+- **Nomes e categorias vindos do Google Maps são tratados como conteúdo não confiável** e escapados antes de exibidos — qualquer pessoa pode cadastrar um negócio no Maps com um nome contendo HTML.
+- Nenhum dado de clientes (`data/`) é versionado: cada instalação mantém os seus, localmente.
+
 ## Licença
 
 [MIT](LICENSE) — use, modifique e distribua livremente.

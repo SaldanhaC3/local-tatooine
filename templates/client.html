@@ -398,7 +398,7 @@ async function loadShareOfVoice() {
     const cov = `${r.keywords_count}/${r.keywords_total} <div class="cov-bar"><div class="cov-fill${r.is_client ? ' cov-client' : ''}" style="width:${r.coverage_pct}%"></div></div>`;
     html += `<tr class="${r.is_client ? 'row-client' : ''}">
       <td>${i+1}</td>
-      <td>${r.business_name}${r.is_client ? ' <span class="kw-tag kw-more">você</span>' : ''}</td>
+      <td>${esc(r.business_name)}${r.is_client ? ' <span class="kw-tag kw-more">você</span>' : ''}</td>
       <td>${cov}</td>
       <td>${r.avg_position ?? '—'}</td>
       <td>${r.best_position ?? '—'}</td>
@@ -418,14 +418,14 @@ async function loadInsights() {
 
   if (data.best_opportunity) {
     const o = data.best_opportunity;
-    html += `<div class="opp-card">💡 <strong>Melhor oportunidade:</strong> "${o.keyword}" — você está em #${o.position} e a dificuldade é ${o.difficulty_label} (${o.difficulty}/100). Investir aqui tende a dar retorno mais rápido.</div>`;
+    html += `<div class="opp-card">💡 <strong>Melhor oportunidade:</strong> "${esc(o.keyword)}" — você está em #${o.position} e a dificuldade é ${esc(o.difficulty_label)} (${o.difficulty}/100). Investir aqui tende a dar retorno mais rápido.</div>`;
   }
 
   if (data.movers && data.movers.length) {
     html += '<div class="movers-row">';
     data.movers.forEach(m => {
       const up = m.delta > 0;
-      html += `<div class="mover ${up ? 'mover-up' : 'mover-down'}">${up ? '▲' : '▼'} ${m.keyword} <small>(${m.location})</small>: #${m.from} → #${m.to}</div>`;
+      html += `<div class="mover ${up ? 'mover-up' : 'mover-down'}">${up ? '▲' : '▼'} ${esc(m.keyword)} <small>(${esc(m.location)})</small>: #${m.from} → #${m.to}</div>`;
     });
     html += '</div>';
   }
@@ -434,8 +434,8 @@ async function loadInsights() {
     html += `<table class="data-table"><thead><tr><th>Keyword</th><th>Sua posição</th><th>Dificuldade</th></tr></thead><tbody>`;
     data.keyword_stats.forEach(k => {
       const diffClass = k.difficulty === null ? '' : (k.difficulty < 40 ? 'diff-easy' : (k.difficulty < 65 ? 'diff-mid' : 'diff-hard'));
-      html += `<tr><td>${k.keyword}</td><td>${k.position ? '#'+k.position : '—'}</td>
-        <td><span class="diff-pill ${diffClass}">${k.difficulty_label}${k.difficulty !== null ? ' · '+k.difficulty : ''}</span></td></tr>`;
+      html += `<tr><td>${esc(k.keyword)}</td><td>${k.position ? '#'+k.position : '—'}</td>
+        <td><span class="diff-pill ${diffClass}">${esc(k.difficulty_label)}${k.difficulty !== null ? ' · '+k.difficulty : ''}</span></td></tr>`;
     });
     html += '</tbody></table>';
   }
@@ -448,7 +448,7 @@ async function loadInsights() {
       const tick = v => v ? '<span class="tick-yes">✓</span>' : '<span class="tick-no">✗</span>';
       ch += `<tr class="${r.is_client ? 'row-client' : ''}">
         <td>${r.position}</td>
-        <td>${r.business_name}${r.is_client ? ' <span class="kw-tag kw-more">você</span>' : ''}</td>
+        <td>${esc(r.business_name)}${r.is_client ? ' <span class="kw-tag kw-more">você</span>' : ''}</td>
         <td>${tick(r.has_website)}</td><td>${tick(r.has_hours)}</td>
         <td>${tick(r.has_photos)}</td><td>${tick(r.has_description)}</td></tr>`;
     });
@@ -589,7 +589,7 @@ async function loadCompetitorTerms() {
   if (data.category_terms && data.category_terms.length) {
     html += '<div class="terms-section"><div class="terms-section-title">Categorias mais usadas pelo top 5</div><div class="terms-tags">';
     data.category_terms.forEach(t => {
-      html += `<span class="term-tag ${t.client_has ? 'term-has' : 'term-missing'}" title="${t.count} concorrente(s)">${t.term} <small>×${t.count}</small></span>`;
+      html += `<span class="term-tag ${t.client_has ? 'term-has' : 'term-missing'}" title="${t.count} concorrente(s)">${esc(t.term)} <small>×${t.count}</small></span>`;
     });
     html += '</div></div>';
   }
@@ -597,7 +597,7 @@ async function loadCompetitorTerms() {
   if (data.description_terms && data.description_terms.length) {
     html += '<div class="terms-section"><div class="terms-section-title">Termos frequentes nas descrições do top 10</div><div class="terms-tags">';
     data.description_terms.forEach(t => {
-      html += `<span class="term-tag term-desc">${t.term} <small>×${t.count}</small></span>`;
+      html += `<span class="term-tag term-desc">${esc(t.term)} <small>×${t.count}</small></span>`;
     });
     html += '</div></div>';
   }
@@ -605,7 +605,7 @@ async function loadCompetitorTerms() {
   html += '<div class="terms-section"><div class="terms-section-title">Keywords em que cada concorrente aparece</div>';
   html += '<table class="data-table"><thead><tr><th>Concorrente</th><th>Keywords onde aparece</th><th>Pos. média</th></tr></thead><tbody>';
   data.terms.forEach(t => {
-    html += `<tr><td>${t.business_name}</td><td>${t.keywords.map(k => '<span class="kw-tag">'+k+'</span>').join(' ')}</td><td>${t.avg_position}</td></tr>`;
+    html += `<tr><td>${esc(t.business_name)}</td><td>${t.keywords.map(k => '<span class="kw-tag">'+esc(k)+'</span>').join(' ')}</td><td>${t.avg_position}</td></tr>`;
   });
   html += '</tbody></table></div></div>';
 
@@ -628,16 +628,20 @@ async function loadKeywordSuggestions() {
     const srcLabel = s.source === 'category' ? 'categoria' : 'nome';
     html += `<div class="suggestion-item">
       <div class="suggestion-main">
-        <span class="suggestion-term">${s.term}</span>
-        <span class="tag-source tag-${s.source}">${srcLabel}</span>
+        <span class="suggestion-term">${esc(s.term)}</span>
+        <span class="tag-source tag-${esc(s.source)}">${srcLabel}</span>
         <small class="suggestion-count">aparece em ${s.count} concorrente(s)</small>
       </div>
-      <div class="suggestion-competitors">${s.competitors.slice(0,3).map(c => '<span class="tag-competitor">'+c+'</span>').join('')}</div>
-      <button class="btn btn-sm btn-ghost suggestion-add" onclick="addSuggestedKeyword(this, '${s.term.replace(/'/g, "\\'")}')">+ Adicionar</button>
+      <div class="suggestion-competitors">${s.competitors.slice(0,3).map(c => '<span class="tag-competitor">'+esc(c)+'</span>').join('')}</div>
+      <button class="btn btn-sm btn-ghost suggestion-add" data-term="${esc(s.term)}">+ Adicionar</button>
     </div>`;
   });
   html += '</div>';
   card.innerHTML = html;
+  /* listener em vez de onclick inline: o termo vem de nomes/categorias de
+     concorrentes no Google Maps e não deve ser concatenado em código. */
+  card.querySelectorAll('.suggestion-add').forEach(btn =>
+    btn.addEventListener('click', () => addSuggestedKeyword(btn, btn.dataset.term)));
 }
 
 async function addSuggestedKeyword(btn, term) {
@@ -705,7 +709,7 @@ async function loadReviewAnalysis() {
 
   data.top_competitors.slice(0, 8).forEach(c => {
     html += `<div class="review-bar-row">
-      <div class="review-bar-name">${c.business_name}</div>
+      <div class="review-bar-name">${esc(c.business_name)}</div>
       <div class="review-bar-track"><div class="review-bar-fill" style="width:${Math.max(2, c.review_count/maxReviews*100)}%"></div></div>
       <div class="review-bar-num">${c.review_count} <small>(${c.rating}★)</small></div>
     </div>`;
@@ -741,7 +745,7 @@ async function loadHeatmap() {
       weight: 2,
       opacity: 0.5,
     }).addTo(locMap).bindPopup(
-      `<b>${p.label}</b><br>Pos. média: #${p.avg_position}<br>Melhor: #${p.best_position}<br>${p.keywords_tracked} keyword(s)`
+      `<b>${esc(p.label)}</b><br>Pos. média: #${p.avg_position}<br>Melhor: #${p.best_position}<br>${p.keywords_tracked} keyword(s)`
     );
   });
 }
@@ -772,13 +776,13 @@ async function loadChecklist() {
   html += '<div class="checklist-list">';
   data.items.forEach(it => {
     html += `<label class="checklist-item ${it.done ? 'checklist-done' : ''}">
-      <input type="checkbox" ${it.done ? 'checked' : ''} onchange="toggleChecklistItem(this, '${it.key}')">
+      <input type="checkbox" class="checklist-check" ${it.done ? 'checked' : ''} data-key="${esc(it.key)}">
       <div class="checklist-body">
         <div class="checklist-head">
-          <span class="checklist-title">${it.title}</span>
-          <span class="cat-pill ${CAT_CLASS[it.category] || 'cat-default'}">${it.category}</span>
+          <span class="checklist-title">${esc(it.title)}</span>
+          <span class="cat-pill ${CAT_CLASS[it.category] || 'cat-default'}">${esc(it.category)}</span>
         </div>
-        <div class="checklist-detail">${it.detail}</div>
+        <div class="checklist-detail">${esc(it.detail)}</div>
         <div class="checklist-meta">
           <span class="meta-impact impact-${it.impact}">impacto ${IMPACT_LABEL[it.impact]}</span>
           <span class="meta-effort">esforço ${EFFORT_LABEL[it.effort]}</span>
@@ -789,6 +793,8 @@ async function loadChecklist() {
   });
   html += '</div>';
   card.innerHTML = html;
+  card.querySelectorAll('.checklist-check').forEach(cb =>
+    cb.addEventListener('change', () => toggleChecklistItem(cb, cb.dataset.key)));
 }
 
 async function toggleChecklistItem(cb, key) {
@@ -814,11 +820,11 @@ async function loadProfile() {
   }
 
   const check = (ok, label, extra) => `<div class="profile-signal ${ok ? 'sig-ok' : 'sig-miss'}">
-    <span class="sig-icon">${ok ? '✓' : '✗'}</span><span class="sig-label">${label}</span>${extra ? '<span class="sig-extra">'+extra+'</span>' : ''}</div>`;
+    <span class="sig-icon">${ok ? '✓' : '✗'}</span><span class="sig-label">${esc(label)}</span>${extra ? '<span class="sig-extra">'+esc(extra)+'</span>' : ''}</div>`;
 
   let html = `<div class="profile-cats">
     <span class="profile-cat-label">Categoria principal:</span>
-    <strong>${p.primary_category || '—'}</strong>
+    <strong>${esc(p.primary_category || '—')}</strong>
     ${p.category_count > 1 ? '<span class="sig-extra">+'+(p.category_count-1)+' secundária(s)</span>' : ''}
   </div>`;
 
@@ -831,7 +837,7 @@ async function loadProfile() {
   html += check(p.photo_count >= 10, 'Fotos', '~'+p.photo_count);
   html += check(p.attribute_count >= 8, 'Atributos', p.attribute_count+' preenchidos');
   html += '</div>';
-  html += `<div class="profile-foot">Lido em ${p.captured_at || '—'} · ${p.review_count} avaliações · nota ${p.rating || '—'}★</div>`;
+  html += `<div class="profile-foot">Lido em ${esc(p.captured_at || '—')} · ${p.review_count} avaliações · nota ${esc(p.rating || '—')}★</div>`;
   card.innerHTML = html;
 }
 
@@ -842,14 +848,14 @@ async function loadReviewVelocity() {
   const card = document.getElementById('review-analysis-card');
   if (!v.available || !card || card.querySelector('.chart-empty')) return;
 
-  let html = `<div class="velocity-block"><div class="velocity-title">Velocidade de avaliações <small>(${v.first_date} → ${v.last_date}, ${v.period_days} dias)</small></div>`;
+  let html = `<div class="velocity-block"><div class="velocity-title">Velocidade de avaliações <small>(${esc(v.first_date)} → ${esc(v.last_date)}, ${v.period_days} dias)</small></div>`;
   html += '<div class="velocity-rows">';
   if (v.client) {
     html += `<div class="velocity-row velocity-you"><span class="vel-name">Você</span><span class="vel-num">+${v.client.gained}</span><span class="vel-rate">${v.client.per_month}/mês</span></div>`;
   }
   v.competitors.slice(0,5).forEach(c => {
     const lead = v.client && c.per_month > v.client.per_month;
-    html += `<div class="velocity-row"><span class="vel-name">${c.business_name}</span><span class="vel-num ${lead ? 'vel-lead' : ''}">+${c.gained}</span><span class="vel-rate">${c.per_month}/mês</span></div>`;
+    html += `<div class="velocity-row"><span class="vel-name">${esc(c.business_name)}</span><span class="vel-num ${lead ? 'vel-lead' : ''}">+${c.gained}</span><span class="vel-rate">${c.per_month}/mês</span></div>`;
   });
   html += '</div></div>';
   card.insertAdjacentHTML('beforeend', html);

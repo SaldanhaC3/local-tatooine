@@ -261,13 +261,17 @@ async function searchBusiness() {
     div.innerHTML = `
       <div class="result-icon">📍</div>
       <div class="result-info">
-        <div class="result-name">${name}</div>
-        <div class="result-addr">${addr}</div>
-        <div class="result-pid">${pid}</div>
+        <div class="result-name">${esc(name)}</div>
+        <div class="result-addr">${esc(addr)}</div>
+        <div class="result-pid">${esc(pid)}</div>
       </div>
-      <button class="btn btn-primary btn-sm" onclick="selectPlace('${pid}','${name.replace(/'/g,"\\'")}','${addr.replace(/'/g,"\\'")}','${lat}','${lng}')">
+      <button class="btn btn-primary btn-sm">
         Selecionar →
       </button>`;
+    /* listener em vez de onclick inline: nome e endereço vêm do Google Maps
+       e não devem ser concatenados dentro de código JavaScript. */
+    div.querySelector('button').addEventListener('click',
+      () => selectPlace(pid, name, addr, lat, lng));
     list.appendChild(div);
   });
   goStep(2);
@@ -277,9 +281,9 @@ function selectPlace(id, name, addr, lat, lng) {
   selectedPlace = { id, name, addr, lat, lng };
 
   document.getElementById('selected-preview').innerHTML = `
-    <div class="selected-name">${name}</div>
-    <div class="selected-addr">${addr}</div>
-    <div class="selected-pid">${id}</div>`;
+    <div class="selected-name">${esc(name)}</div>
+    <div class="selected-addr">${esc(addr)}</div>
+    <div class="selected-pid">${esc(id)}</div>`;
 
   if (lat) document.getElementById('f-lat').value = lat;
   if (lng) document.getElementById('f-lng').value = lng;

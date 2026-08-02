@@ -55,6 +55,16 @@
     </main>
 
   </div>
+  <script>
+    /* Escapa texto vindo de fontes externas (nomes de negócios, categorias e
+       endereços retornados pelo Google Maps) antes de inserir via innerHTML.
+       Qualquer pessoa pode cadastrar um negócio no Maps, então esse conteúdo
+       é tratado como não confiável. */
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+  </script>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
   {% block scripts %}{% endblock %}
 </body>
